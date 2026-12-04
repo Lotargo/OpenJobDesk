@@ -23,6 +23,30 @@ export async function run(group: Group, action: string, raw: unknown, before?: (
       await one(db, 'SELECT 1 FROM profiles WHERE user_id=$1 AND profile_id=$2 AND account_id=$3',
         [p.user_id, p.profile_id, p.account_id])
     }
+    if (group === 'profile' && action === 'select') {
+      const selected = await one(db, `SELECT user_id,profile_id,resume_id,account_id FROM resumes
+        JOIN profiles USING(user_id,profile_id) WHERE user_id=$1 AND profile_id=$2 AND resume_id=$3`,
+        [p.user_id, p.profile_id, p.resume_id])
+      await db.query(`INSERT INTO active_search(user_id,profile_id,resume_id,account_id) VALUES ($1,$2,$3,$4)
+        ON CONFLICT (singleton) DO UPDATE SET user_id=$1,profile_id=$2,resume_id=$3,account_id=$4`,
+        [p.user_id, p.profile_id, p.resume_id, selected.account_id])
+      return selected
+    }
+    if (group === 'profile' && action === 'clear') {
+      await db.query('DELETE FROM active_search')
+      return { selected: null }
+    }
+    if (group === 'profile' && action === 'current') {
+      const { rows } = await db.query(`SELECT s.user_id,s.profile_id,s.resume_id,s.account_id,a.platform,g.goal_id
+        FROM active_search s JOIN profiles p USING(user_id,profile_id)
+        LEFT JOIN accounts a ON a.user_id=s.user_id AND a.account_id=s.account_id
+        LEFT JOIN application_goals g ON g.user_id=s.user_id AND g.profile_id=s.profile_id
+          AND g.resume_id=s.resume_id AND g.platform=a.platform AND g.state='active'
+        WHERE p.account_id IS NOT DISTINCT FROM s.account_id
+        ORDER BY g.created_at DESC, g.goal_id LIMIT 2`)
+      if (rows.length > 1) return { selected: { ...rows[0], goal_id: null }, multiple_goals: true }
+      return { selected: rows[0] ?? null }
+    }
     if (group === 'profile' && action.startsWith('skill_')) return skills(db, action, p)
     if (group === 'resume' && action === 'refresh') {
       const binding = await lookup(db, p)

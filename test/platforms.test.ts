@@ -43,6 +43,21 @@ test('platform scopes share a person, never a feed, account, application or resu
     assert.equal(cv.data.facts[0].source, platform + ':resume')
     await run('recommendations', 'refresh', { ...s, packet: packet(key, url) })
     const { goal_id } = await run('applications', 'goal_create', { ...s, target: 2 })
+    const choice = { ...p, resume_id: 'cv', account_id: who.account }
+    await run('profile', 'select', choice)
+    await assert.rejects(run('profile', 'select', { ...choice, account_id: 'wrong' }))
+    await assert.rejects(run('profile', 'select', { ...choice, resume_id: 'missing' }))
+    assert.deepEqual(await run('profile', 'current', {}), { selected: { ...choice, platform, goal_id } })
+    if (key === 'manual') {
+      const second = await run('applications', 'goal_create', { ...s, target: 5 })
+      assert.deepEqual(await run('profile', 'current', {}), {
+        selected: { ...choice, platform, goal_id: null }, multiple_goals: true,
+      })
+      await run('applications', 'goal_close', { ...s, goal_id: second.goal_id })
+      assert.equal((await run('profile', 'current', {})).selected.goal_id, goal_id)
+    }
+    await run('profile', 'clear', {})
+    assert.deepEqual(await run('profile', 'current', {}), { selected: null })
     const { attempt_id } = await run('applications', 'prepare', { ...s, goal_id, observed: who, external_id: '123' })
     await run('applications', 'record', { ...s, goal_id, attempt_id, confirmed: true, observed: who,
       data: { url, title: 'AI', external_id: '123', letter: key } })
@@ -76,6 +91,7 @@ test('platform scopes share a person, never a feed, account, application or resu
   await run('recommendations', 'refresh', { ...scope('habr'), packet: feed })
   assert.equal((await run('recommendations', 'list', { ...scope('habr'), status: 'open' })).total, 0)
   assert.equal((await run('recommendations', 'list', { ...scope('hh'), status: 'open' })).total, 1)
+  await run('profile', 'select', { ...profile('hh'), resume_id: 'cv' })
   await run('transfer', 'export', { ...user, file })
   const raw = await readFile(path, 'utf8')
   const altered = JSON.parse(raw)
@@ -85,6 +101,7 @@ test('platform scopes share a person, never a feed, account, application or resu
   await assert.rejects(run('transfer', 'import', { file }), /VACANCY_URL_MISMATCH/)
   await writeFile(path, raw)
   await run('transfer', 'import', { file })
+  assert.deepEqual(await run('profile', 'current', {}), { selected: null })
   assert.equal((await run('recommendations', 'get', { ...ru, id: '123' })).url,
     'https://trudvsem.ru/vacancy/card/company/123')
   for (const key of ['hh', 'habr']) {

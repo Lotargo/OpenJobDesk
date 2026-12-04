@@ -52,6 +52,13 @@ CREATE TABLE IF NOT EXISTS resumes (
   PRIMARY KEY (user_id,profile_id,resume_id),
   FOREIGN KEY (user_id,profile_id) REFERENCES profiles
 );
+-- One explicitly chosen search per local installation, excluded from transfers.
+CREATE TABLE IF NOT EXISTS active_search (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  user_id text NOT NULL, profile_id text NOT NULL, resume_id text NOT NULL,
+  account_id text,
+  FOREIGN KEY (user_id,profile_id,resume_id) REFERENCES resumes ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS feeds (
   user_id text NOT NULL, profile_id text NOT NULL, resume_id text NOT NULL,
   platform text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),

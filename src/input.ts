@@ -116,6 +116,9 @@ export const actions = {
   user: createEntity({}, 'user_id', personData),
   profile: {
     ...createEntity({ ...who, ...accountOption }, 'profile_id', profileData),
+    select: obj({ ...selected, resume_id: id }),
+    current: obj({}),
+    clear: obj({}),
     context: obj({ ...selected, resume_id: id.optional() }),
     skill_save: obj({ ...selected, ...skillNote.shape }),
     skill_list: obj({ ...selected, skill: label.optional() }),
@@ -221,7 +224,7 @@ export const actions = {
 export type Group = keyof typeof actions
 export const labels: Record<Group, string> = {
   user: 'Люди и общие факты',
-  profile: 'Профиль поиска и контекст. data.github_profiles задаёт ссылки на GitHub, [] отключает их. До поиска проверь skill_list по названию. skill_save сохраняет или уточняет один проверенный навык без названий проектов, кода и ссылок. skill_remove удаляет одну заметку',
+  profile: 'OpenJobDesk. Только для задач поиска работы. current возвращает выбранные идентификаторы и активную цель, select запоминает выбор, clear сбрасывает. Загружай context по запросу. data.github_profiles задаёт ссылки на GitHub, [] отключает их. До поиска проверь skill_list по названию. skill_save сохраняет или уточняет один проверенный навык без названий проектов, кода и ссылок. skill_remove удаляет одну заметку',
   resume: 'Резюме профиля. refresh без packet открывает приём данных из браузера по BROWSER.md',
   rules: 'Правила профиля и стиль автора. Для sample_add передай body из чата или filename из exchange. См. .agents/skills/write-like-me/SKILL.md',
   keywords: 'Фразы и веса. update заменяет список',
