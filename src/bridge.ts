@@ -4,6 +4,7 @@ import { writeFile, readFile, unlink, mkdir, readdir, stat } from 'node:fs/promi
 import { Problem, errorCode } from './db.ts'
 import type { Params } from './entities.ts'
 import { run } from './core.ts'
+import { site } from './platforms.ts'
 import { z } from 'zod'
 import { packet as packetSchema, checkContent, checkLinks } from './input.ts'
 
@@ -11,6 +12,8 @@ const folder = '/tmp/jobs-inbox'
 const ttl = 30 * 60 * 1000
 const origin = 'http://127.0.0.1:' + process.env.JOBS_PORT
 export async function startBrowser(scope: Params, kind: 'recommendations' | 'resume' = 'recommendations') {
+  const adapter = site(scope.platform)
+  if (!adapter.browser_import) throw new Problem('BROWSER_IMPORT_UNSUPPORTED')
   if (!process.env.JOBS_PORT) throw new Problem('BROWSER_NOT_ENABLED')
   const path = '/' + randomUUID()
   await mkdir(folder, { recursive: true, mode: 0o700 })
@@ -23,7 +26,7 @@ export async function startBrowser(scope: Params, kind: 'recommendations' | 'res
     flag: 'wx',
     mode: 0o600,
   })
-  return { status: 'awaiting_browser', url: origin + path, expires_in_minutes: 30 }
+  return { status: 'awaiting_browser', platform: scope.platform, url: origin + path, expires_in_minutes: 30 }
 }
 
 const pageSchema = packetSchema.extend({
@@ -41,7 +44,7 @@ type Pending = {
 const partial = new Map<string, Pending>()
 
 // Only complete, consecutive batches with the same identity may replace a feed.
-export function collect(key: string, raw: unknown, expires: number) {
+export function collect(key: string, raw: unknown, expires: number, platform: string) {
   checkContent(raw)
   const { page, ...batch } = pageSchema.parse(raw)
   const state = partial.get(key) ?? { next: 1, expires, items: [], before: batch.before, mode: batch.mode }
@@ -56,7 +59,7 @@ export function collect(key: string, raw: unknown, expires: number) {
       throw new Problem('IDENTITY_CHANGED')
     }
   }
-  for (const item of batch.items) checkLinks(item)
+  for (const item of batch.items) checkLinks(item, platform)
   for (const item of batch.items) state.items.push(item)
   state.next++
   if (!batch.complete) {
@@ -128,7 +131,7 @@ export function bridge() {
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
         return res.end(JSON.stringify(result))
       }
-      const stage = collect(path, raw, expires)
+      const stage = collect(path, raw, expires, scope.platform)
       if (!stage.packet) {
         return res.end(
           form.replace(

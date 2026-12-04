@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import { platformKey } from './platforms.ts'
+export { checkLinks } from './platforms.ts'
 import { Problem } from './db.ts'
 
 const obj = z.strictObject
 const text = z.string().trim().min(1)
 export const id = text.max(96).regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
-export const platform = z.literal('hh')
+export const platform = z.string().refine(platformKey)
 export const who = { user_id: id }
 export const profile = { ...who, profile_id: id }
 export const resume = { ...profile, resume_id: id }
@@ -13,7 +15,7 @@ const accountOption = { account_id: id.optional() }
 const selected = { ...profile, ...accountOption }
 export const scope = { ...storedScope, ...accountOption }
 const label = text.max(200)
-const facts = z.array(obj({ key: label, text: text.max(2000), source: label })).max(500)
+const facts = z.array(obj({ key: label, text: text.max(2000), source: text.max(260) })).max(500)
 // Store only GitHub profile roots. Repository paths and access URLs never belong in a hook.
 const githubProfile = text.regex(/^https:\/\/github\.com\/[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/?$/)
   .transform((url) => url.replace(/\/$/, ''))
@@ -53,19 +55,20 @@ export const keywordList = z
   .max(500)
 export const ruleList = z.array(obj({ text: text.max(1500), active: z.boolean().default(true) })).max(100)
 export const address = z.url().refine((value) => {
+  if (!URL.canParse(value)) return false
   const u = new URL(value)
   return (
     u.protocol === 'https:' &&
-    /(^|\.)hh\.ru$/.test(u.hostname) &&
     !u.search &&
     !u.hash &&
     !u.username &&
     !u.password &&
-    !u.port &&
-    /^\/vacancy\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)
+    !u.port && !/[?#\\]/.test(value)
   )
 })
+const vacancyStatus = z.enum(['open', 'applied', 'archived'])
 export const card = obj({
+  status: vacancyStatus.nullish(),
   external_id: id,
   title: text.max(500),
   url: address,
@@ -164,6 +167,7 @@ export const actions = {
       search_in: z.enum(['title', 'description', 'both']).optional(),
       sort: z.enum(['position', 'relevance']).optional(),
       titles_only: z.boolean().optional(),
+      status: vacancyStatus.optional(),
       include_description: z.boolean().optional(),
     }),
     get: obj({ ...scope, id }),
@@ -221,7 +225,7 @@ export const labels: Record<Group, string> = {
   resume: 'Резюме профиля. refresh без packet открывает приём данных из браузера по BROWSER.md',
   rules: 'Правила профиля и стиль автора. Для sample_add передай body из чата или filename из exchange. См. .agents/skills/write-like-me/SKILL.md',
   keywords: 'Фразы и веса. update заменяет список',
-  platforms: 'Аккаунты человека, привязка профиля к account_id и локальный выбор браузера без данных входа',
+  platforms: 'Один аккаунт на профиль. Площадки hh и habr поддерживают сбор через браузер. Для ручного импорта укажи точный домен сайта как platform.',
   applications: 'Цели и журнал. Перед кликом по цели обязателен prepare с allowed=true. После подтверждения передай goal_id и attempt_id в record. goal_extend только с явного согласия на один отклик',
   recommendations:
     'Обновить выдачу или выбрать порцию SQL. Без packet/file refresh возвращает одноразовый URL. Передай страницы по инструкции BROWSER.md и проверь итог в браузере. Не выводи карточки в чат при сборе.',
@@ -247,8 +251,4 @@ export function checkContent(value: unknown): void {
     throw new Problem('PRIVATE_INPUT')
   }
   if (value && typeof value === 'object') for (const item of Object.values(value)) checkContent(item)
-}
-export function checkLinks(item: { url: string; external_id: string }) {
-  if (new URL(item.url).pathname.split('/')[2] !== item.external_id)
-    throw new Problem('VACANCY_URL_MISMATCH')
 }

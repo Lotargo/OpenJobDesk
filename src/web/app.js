@@ -45,6 +45,7 @@ let page = 'home',
   filter = 'all',
   query = '',
   order = 'position',
+  vacancyStatus = '',
   offset = 0,
   goal = ''
 const l = (name, value, opts) => field(name, 'name', value, { required: true, maxLength: 200, ...opts })
@@ -78,7 +79,7 @@ const picker = (label, entries, selected, change, create) => {
 }
 function reset(next = page) {
   page = next
-  query = goal = ''
+  query = goal = vacancyStatus = ''
   offset = 0
   filter = 'all'
   return load()
@@ -114,13 +115,13 @@ function cvEditor(c, create = false) {
     create ? 'Добавить резюме' : 'Изменить резюме',
     [
       l('Название', cv.name),
-      field('ID на hh.ru', 'site_id', cv.site_id, {
+      field('ID резюме на площадке', 'site_id', cv.site_id, {
         maxLength: 96,
         pattern: '[a-zA-Z0-9][a-zA-Z0-9_\\-]*',
         required: !!cv.site_id,
       }),
       field('Текст резюме', 'text', cv.text, { rows: 13, maxLength: 200000, required: !!cv.text }),
-      note('Изменения останутся в локальной базе. Резюме на hh.ru не изменится.'),
+      note('Изменения останутся в локальной базе. Резюме на площадке не изменится.'),
     ],
     (d) =>
       write(
@@ -260,14 +261,18 @@ async function load(keepScroll = false) {
       profile = selected?.profile_id
       if (profile) {
         c.p = { ...c.u, profile_id: profile, ...(selected.account_id && { account_id: selected.account_id }) }
-        const [record, cvs] = await Promise.all([call('profile', 'get', c.p), call('resume', 'list', c.p)])
+        const [record, cvs, platforms] = await Promise.all([
+          call('profile', 'get', c.p), call('resume', 'list', c.p), call('platforms', 'list', c.p),
+        ])
         if (ticket !== epoch) return
+        c.platforms = platforms
+        c.site = platforms.value.find((entry) => entry.account_id)
         c.profile = record
         c.cvs = cvs.value
         if (!c.cvs.some((v) => v.resume_id === resume)) resume = c.cvs[0]?.resume_id
         if (resume) {
           c.r = { ...c.p, resume_id: resume }
-          c.scope = { ...c.r, platform: 'hh' }
+          if (c.site) c.scope = { ...c.r, platform: c.site.platform }
           c.cv = await call('resume', 'get', c.r)
         }
       }
@@ -294,6 +299,8 @@ async function load(keepScroll = false) {
       )
     else if (!profile && !['home', 'style'].includes(page))
       area.append(empty('Добавьте профиль для этого направления поиска.', add('Создать профиль', newProfile)))
+    else if (!c.site && ['vacancies', 'history'].includes(page))
+      area.append(empty('Сначала выберите площадку для этого профиля.', btn('Настройки поиска', 'settings', () => reset('settings'))))
     else if (!resume && ['resume', 'vacancies', 'history'].includes(page))
       area.append(
         empty(
@@ -307,6 +314,7 @@ async function load(keepScroll = false) {
           box(
             'scope',
             icon('doc'),
+            c.site && badge(c.site.name),
             picker(
               'Текущее резюме',
               c.cvs.map((v) => [v.resume_id, v.name]),
@@ -373,7 +381,7 @@ function home(c) {
       else {
         if (facts.some((f, i) => i !== item?.i && f.key.trim().toLowerCase() === d.key.trim().toLowerCase()))
           throw Error('Заметка с таким названием уже есть в этом разделе.')
-        if (group === 'resume' && d.source.trim() === 'hh:resume')
+        if (group === 'resume' && d.source.trim().endsWith(':resume'))
           throw Error('Для своей заметки укажите другой источник.')
         facts[item?.i ?? facts.length] = { key: d.key, text: d.text, source: d.source }
       }
@@ -405,12 +413,12 @@ function home(c) {
         field(
           'Источник',
           'source',
-          old?.source === 'hh:resume' ? 'Моя правка' : old?.source || 'Личная заметка',
+          old?.source.endsWith(':resume') ? 'Моя правка' : old?.source || 'Личная заметка',
           { maxLength: 200, required: true },
         ),
-        old?.source === 'hh:resume' &&
+        old?.source.endsWith(':resume') &&
           note(
-            'Правка останется локальной. При следующей загрузке с hh могут появиться разные значения одного факта.',
+            'Правка останется локальной. При следующей загрузке с площадки могут появиться разные значения одного факта.',
           ),
       ],
       (d) => save(d),
@@ -447,7 +455,7 @@ function home(c) {
                 h(
                   'span',
                   { className: 'source', title: e.f.source },
-                  e.f.source === 'hh:resume' ? 'hh.ru' : e.label,
+                  e.f.source.endsWith(':resume') ? (c.site?.name || e.label) : e.label,
                 ),
                 edit('заметку «' + e.f.key + '»', () => editor(e)),
               ),
@@ -489,7 +497,7 @@ function home(c) {
         box(
           'metadata',
           github.map((url) => link(url.replace('https://', ''), url)),
-          c.p?.account_id && box('account', icon('bag'), 'hh.ru', h('span', {}, c.p.account_id)),
+          c.p?.account_id && box('account', icon('bag'), c.site?.name, h('span', {}, c.p.account_id)),
         ),
       ),
       !profile
@@ -611,7 +619,7 @@ function resumeView(c) {
     box(
       'card',
       title(data.name),
-      note(data.site_id ? 'hh.ru · ' + data.site_id : 'Локальная копия'),
+      note(data.site_id ? (c.site?.name || 'ID') + ' · ' + data.site_id : 'Локальная копия'),
       box('prose', data.text || 'Текст пока не заполнен.'),
     ),
     add('Добавить резюме', () => cvEditor(c, true)),
@@ -795,6 +803,7 @@ async function vacancies(c) {
   const { value: r } = await call('recommendations', 'list', {
     ...c.scope,
     sort: order,
+    ...(vacancyStatus && { status: vacancyStatus }),
     limit,
     offset,
     ...(query && { query }),
@@ -819,9 +828,20 @@ async function vacancies(c) {
     },
     box('search', icon('search'), input),
     picker(
+      'Статус вакансии',
+      [['', 'Все статусы'], ['open', 'Открытые'], ['applied', 'Уже откликались'], ['archived', 'В архиве']],
+      vacancyStatus,
+      (v) => {
+        vacancyStatus = v
+        query = input.value.trim()
+        offset = 0
+        load()
+      },
+    ),
+    picker(
       'Сортировка',
       [
-        ['position', 'Как на hh.ru'],
+        ['position', 'Как на площадке'],
         ['relevance', 'По релевантности'],
       ],
       order,
@@ -838,7 +858,7 @@ async function vacancies(c) {
     detail(c, 'recommendations', 'get', { ...c.scope, id: v.id }, (x) => [
       note([x.employer, x.conditions].filter(Boolean).join(' · ')),
       box('prose', x.description || 'Полное описание не загружено.'),
-      link('Открыть на hh.ru', x.url),
+      link('Открыть на сайте ' + c.site.name, x.url),
     ])
   return [
     heading(
@@ -849,7 +869,7 @@ async function vacancies(c) {
     ),
     search,
     r.items.length
-      ? list(r.items.map((v) => btn(v.title, 'bag', () => show(v), 'open-row')))
+      ? list(r.items.map((v) => btn(v.title + (v.status === 'applied' ? ' · Вы откликнулись' : v.status === 'archived' ? ' · В архиве' : ''), 'bag', () => show(v), 'open-row')))
       : empty('Подходящих вакансий нет.'),
     pager(r.total > offset + limit, limit, r.total),
   ]
@@ -911,7 +931,7 @@ async function history(c) {
     detail(c, 'applications', 'get', { ...c.scope, id: v.id }, (x) => [
       note('Отправлено ' + date(x.sent_at)),
       box('prose', x.letter || 'Без сопроводительного письма'),
-      link('Открыть на hh.ru', x.url),
+      link('Открыть на сайте ' + c.site.name, x.url),
     ])
   return [
     heading('Отклики', null, add('Новая цель', newGoal)),
@@ -941,28 +961,50 @@ async function history(c) {
 }
 async function settingsView(c) {
   const cfg = c.profile.value.data
-  const platform = await call('platforms', 'list', c.p)
-  const hh = platform.value[0]
-  const platformEdit = () =>
+  const platform = c.platforms
+  const site = c.site
+  const platformEdit = () => {
+    const fields = []
+    if (site) fields.push(note(site.name + ' · Для другой площадки создайте новый профиль поиска.'))
+    else {
+      const choice = field('Площадка', 'platform', platform.value[0].platform, {
+        options: [...platform.value.map((entry) => [entry.platform, entry.name]), ['manual', 'Другой сайт (ручной импорт)']],
+      })
+      const domain = field('Домен площадки', 'domain', '', {
+        maxLength: 253, placeholder: 'jobs.example.uz', hint: 'Без https:// и пути. Импорт через CLI или MCP.',
+      })
+      const select = choice.querySelector('select')
+      const toggle = () => {
+        domain.hidden = select.value !== 'manual'
+        domain.querySelector('input').disabled = domain.hidden
+        domain.querySelector('input').required = !domain.hidden
+      }
+      select.onchange = toggle
+      toggle()
+      fields.push(choice, domain)
+    }
     dialog(
-      'Подключение hh.ru',
+      'Подключение площадки',
       [
-        field('ID аккаунта в локальной базе', 'account', hh.account_id, {
+        ...fields,
+        field('ID аккаунта в локальной базе', 'account', site?.account_id, {
           required: true,
-          disabled: !!hh.account_id,
+          disabled: !!site?.account_id,
           maxLength: 96,
           hint: 'Уникальная метка аккаунта. После привязки её нельзя заменить. Не вводите пароль.',
         }),
-        check('Использовать площадку', 'enabled', hh.enabled),
+        check('Использовать площадку', 'enabled', site?.enabled ?? true),
       ],
       (d) =>
         write(
           'platforms',
           'update',
-          { ...c.p, platform: 'hh', account: hh.account_id || d.account, enabled: !!d.enabled },
+          { ...c.p, platform: site?.platform || (d.platform === 'manual' ? d.domain.trim().toLowerCase() : d.platform),
+            account: site?.account_id || d.account, enabled: !!d.enabled },
           platform,
         ),
     )
+  }
   const blocks = [
     heading('Настройки поиска', null, add('Новый профиль', newProfile)),
     box(
@@ -980,16 +1022,16 @@ async function settingsView(c) {
     title('Площадка'),
     list([
       row(
-        'hh.ru',
-        hh.account_id || 'Аккаунт не привязан',
-        badge(hh.enabled ? 'Включена' : 'Отключена'),
+        site?.name || 'Выбрать площадку',
+        site?.account_id || 'Аккаунт не привязан',
+        badge(site?.enabled ? 'Включена' : 'Отключена'),
         edit('площадку', platformEdit),
       ),
     ]),
   ]
-  if (c.cv) {
+  if (c.cv && site?.promotion) {
     const { value: s } = await call('promotion', 'status', c.scope)
-    blocks.push(title('Поднятие резюме'), note('Таймер для агента. Кабинет самостоятельно не открывает hh.ru.'))
+    blocks.push(title('Поднятие резюме'), note('Таймер для агента. Кабинет самостоятельно не открывает сайт.'))
     if (!s.binding_ok)
       blocks.push(note('Для включения таймера привяжите аккаунт и укажите ID резюме на площадке.'))
     else

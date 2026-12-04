@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { catalog } from './platforms.ts'
 import { type DB, one, Problem } from './db.ts'
 import { skillNotes, type Group, type SkillNote } from './input.ts'
 
@@ -51,9 +52,16 @@ export async function entity(db: DB, group: keyof typeof entities, action: strin
   if (action === 'create') {
     params[keys.length - 1] ??= randomUUID()
     const values = [...params, p.data]
-    if (group === 'profile') values.push(p.account_id ?? null)
+    if (group === 'profile') {
+      values.push(p.account_id ?? null)
+      if (p.account_id) {
+        const account = await one(db, 'SELECT platform FROM accounts WHERE user_id=$1 AND account_id=$2',
+          [p.user_id, p.account_id])
+        values.push(JSON.stringify([account.platform]))
+      }
+    }
     const placeholders = values.map((_, i) => '$' + (i + 1)).join(',')
-    return one(db, `INSERT INTO ${table} (${fields}) VALUES (${placeholders}) RETURNING ${fields}`, values)
+    return one(db, `INSERT INTO ${table} (${fields}${group === 'profile' && p.account_id ? ',platforms' : ''}) VALUES (${placeholders}) RETURNING ${fields}`, values)
   }
   const condition = where.join(' AND ')
   if (action === 'update') {
@@ -120,7 +128,7 @@ export async function context(db: DB, p: Params) {
   const {
     rows: [row],
   } = await db.query(
-    `SELECT u.data AS person,p.data AS search,p.rules,w.summary,w.rules AS author_rules,r.data AS cv,p.account_id,a.browser,a.browser_profile
+    `SELECT u.data AS person,p.data AS search,p.rules,w.summary,w.rules AS author_rules,r.data AS cv,p.account_id,a.platform,a.browser,a.browser_profile
     FROM profiles p JOIN people u USING(user_id)
     LEFT JOIN writing_styles w ON w.user_id=p.user_id
     LEFT JOIN accounts a ON a.user_id=p.user_id AND a.account_id=p.account_id
@@ -145,6 +153,7 @@ export async function context(db: DB, p: Params) {
     profile: {
       ...p,
       account_id: row.account_id,
+      platform: row.platform,
       browser: row.browser,
       browser_profile: row.browser_profile,
       name: person.name,
@@ -186,29 +195,35 @@ export async function settings(db: DB, group: Group, action: string, p: Params) 
     }
     if (action === 'update') {
       if (p.account && p.account_id && p.account !== p.account_id) throw new Problem('ACCOUNT_MISMATCH')
-      const account = p.account_id ?? p.account
       const current = await one(db,
         'SELECT account_id FROM profiles WHERE user_id=$1 AND profile_id=$2 FOR UPDATE', keys)
-      if (account && current.account_id && current.account_id !== account)
-        throw new Problem('PROFILE_ALREADY_LINKED')
-      if (account) await db.query(
-        'INSERT INTO accounts(user_id,account_id,platform) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
-        [p.user_id, account, p.platform],
-      )
+      const account = p.account_id ?? p.account ?? current.account_id
+      if (current.account_id && current.account_id !== account) throw new Problem('PROFILE_ALREADY_LINKED')
+      if (p.enabled && !account) throw new Problem('LINK_PLATFORM_FIRST')
+      if (account) {
+        await db.query(
+          'INSERT INTO accounts(user_id,account_id,platform) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
+          [p.user_id, account, p.platform],
+        )
+        const linked = await one(db, 'SELECT platform FROM accounts WHERE user_id=$1 AND account_id=$2',
+          [p.user_id, account])
+        if (linked.platform !== p.platform) throw new Problem('ACCOUNT_PLATFORM_MISMATCH')
+      }
       await db.query(
-        `UPDATE profiles SET platforms=$3,account_id=coalesce(account_id,$4)
-        WHERE user_id=$1 AND profile_id=$2`,
-        [...keys, JSON.stringify(p.enabled ? ['hh'] : []), account ?? null],
+        `UPDATE profiles SET platforms=$3,account_id=$4 WHERE user_id=$1 AND profile_id=$2`,
+        [...keys, JSON.stringify(p.enabled ? [p.platform] : []), account],
       )
     }
-    const row = await one(
-      db,
-      `SELECT p.account_id,p.account_id AS account,a.browser,a.browser_profile,p.platforms ? 'hh' AS enabled
-      FROM profiles p LEFT JOIN accounts a USING(user_id,account_id)
-      WHERE p.user_id=$1 AND p.profile_id=$2`,
-      keys,
-    )
-    return [{ platform: 'hh', name: 'hh.ru', url: 'https://hh.ru', ...row }]
+    const row = await one(db,
+      `SELECT p.account_id,a.platform,a.browser,a.browser_profile,p.platforms
+       FROM profiles p LEFT JOIN accounts a USING(user_id,account_id)
+       WHERE p.user_id=$1 AND p.profile_id=$2`, keys)
+    return catalog(row.platform).map((entry) => {
+      const selected = entry.platform === row.platform
+      const account = selected ? row.account_id : null
+      return { ...entry, account_id: account, account, enabled: selected && row.platforms.includes(entry.platform),
+        browser: selected ? row.browser : null, browser_profile: selected ? row.browser_profile : null }
+    })
   }
   if (group !== 'rules' && group !== 'keywords') throw new Problem('UNKNOWN_GROUP')
   const sql =

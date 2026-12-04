@@ -15,25 +15,25 @@ function page(n: number, complete = false) {
 }
 test('400 browser chunks return counts and only the last one completes', () => {
   for (let i = 1; i < 400; i++) {
-    assert.deepEqual(collect('big', page(i), Infinity), { next: i + 1, count: i })
+    assert.deepEqual(collect('big', page(i), Infinity, 'hh'), { next: i + 1, count: i })
   }
-  assert.equal(collect('big', page(400, true), Infinity).packet?.items.length, 400)
+  assert.equal(collect('big', page(400, true), Infinity, 'hh').packet?.items.length, 400)
 })
 test('wrong order, mixed identities and credential fields never become a complete feed', () => {
-  collect('aborted', page(1), Infinity)
-  assert.throws(() => collect('aborted', page(3, true), Infinity), /UNEXPECTED_PAGE/)
+  collect('aborted', page(1), Infinity, 'hh')
+  assert.throws(() => collect('aborted', page(3, true), Infinity, 'hh'), /UNEXPECTED_PAGE/)
   assert.throws(
-    () => collect('aborted', { ...page(2, true), after: { account: 'other' } }, Infinity),
+    () => collect('aborted', { ...page(2, true), after: { account: 'other' } }, Infinity, 'hh'),
     /IDENTITY_CHANGED/,
   )
-  assert.throws(() => collect('aborted', page(2, true), Infinity), /UNEXPECTED_PAGE/)
-  assert.throws(() => collect('aborted', { ...page(1, true), cookie: 'fixture' }, Infinity))
+  assert.throws(() => collect('aborted', page(2, true), Infinity, 'hh'), /UNEXPECTED_PAGE/)
+  assert.throws(() => collect('aborted', { ...page(1, true), cookie: 'fixture' }, Infinity, 'hh'))
   assert.throws(
     () =>
       collect(
         'aborted',
         { ...page(1, true), items: [{ ...page(1).items[0], description: 'пароль: fixture' }] },
-        Infinity,
+        Infinity, 'hh',
       ),
     /PRIVATE_INPUT/,
   )

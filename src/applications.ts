@@ -20,7 +20,7 @@ async function status(db: DB, keys: string[]) {
 }
 
 async function record(db: DB, p: Params) {
-  checkLinks(p.data)
+  checkLinks(p.data, p.platform)
   return one(db, `INSERT INTO applications
     (user_id,profile_id,resume_id,platform,id,sent_at,external_id,title,url,letter,goal_id)
     VALUES ($1,$2,$3,$4,$5,coalesce($6,now()),$7,$8,$9,$10,$11)

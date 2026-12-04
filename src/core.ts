@@ -7,6 +7,7 @@ import { startBrowser } from './bridge.ts'
 import { history } from './applications.ts'
 import { writing } from './writing.ts'
 import { promotion } from './promotion.ts'
+import { site } from './platforms.ts'
 
 export async function run(group: Group, action: string, raw: unknown, before?: (db: DB) => Promise<void>): Promise<any> {
   const p: Params = schema(group, action).parse(raw)
@@ -34,7 +35,7 @@ export async function run(group: Group, action: string, raw: unknown, before?: (
       const cv = await entity(db, 'resume', 'get', p)
       if (person.data.name !== owner) throw new Problem('ACCOUNT_NOT_VERIFIED')
       if (cv.data.name !== name) throw new Problem('RESUME_NOT_VERIFIED')
-      const source = 'hh:resume'
+      const source = p.platform + ':resume'
       const manual = (cv.data.facts ?? []).filter((f: { source: string }) => f.source !== source)
       const imported = facts.map((f: { key: string; text: string }) => ({ ...f, source }))
       const data = resumeData.parse({ ...cv.data, text, facts: [...manual, ...imported] })
@@ -47,7 +48,10 @@ export async function run(group: Group, action: string, raw: unknown, before?: (
       return settings(db, group, action, p)
     const writingApplication = group === 'applications' && ['prepare', 'record', 'goal_create'].includes(action)
     const binding = await lookup(db, p, writingApplication)
-    if (group === 'promotion') return promotion(db, action, p, binding)
+    if (group === 'promotion') {
+      if (!site(p.platform).promotion) throw new Problem('PROMOTION_UNSUPPORTED')
+      return promotion(db, action, p, binding)
+    }
     if (group === 'applications') return history(db, p, action, binding)
     if (action === 'refresh') {
       if (p.packet && p.file) throw new Problem('CHOOSE_ONE_SOURCE')

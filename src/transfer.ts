@@ -138,7 +138,7 @@ export async function transfer(db: DB, action: string, p: Params) {
     if (data?.format !== 'job-search-local/3' || Object.keys(data).length !== names.length + 1)
       throw new Problem('INVALID_FORMAT')
     const users = new Set<string>(),
-      accounts = new Set<string>(),
+      accounts = new Map<string, string>(),
       profiles = new Map<string, string | null>(),
       resumes = new Set<string>(),
       feeds = new Set<string>(),
@@ -161,13 +161,18 @@ export async function transfer(db: DB, action: string, p: Params) {
             samples.add(u + '/' + row.sample_id)
           } else if (table === 'writing_styles') {
             if (row.sample_ids.some((sid: string) => !samples.has(u + '/' + sid))) throw new Problem('INVALID_PARENT')
-          } else if (table === 'accounts') accounts.add(u + '/' + row.account_id)
+          } else if (table === 'accounts') accounts.set(u + '/' + row.account_id, row.platform)
           else if (table === 'profiles') {
-            if (row.account_id && !accounts.has(u + '/' + row.account_id)) throw new Problem('INVALID_PARENT')
+            const linked = accounts.get(u + '/' + row.account_id)
+            if (row.account_id && !linked) throw new Problem('INVALID_PARENT')
+            if (row.account_id && row.platforms.some((key: string) => key !== linked))
+              throw new Problem('ACCOUNT_PLATFORM_MISMATCH')
             profiles.set(p, row.account_id)
           } else if (!profiles.has(p)) throw new Problem('INVALID_PARENT')
           else if (table === 'resumes') resumes.add(r)
           else if (!resumes.has(r)) throw new Problem('INVALID_PARENT')
+          else if (!profiles.get(p) || accounts.get(u + '/' + profiles.get(p)) !== row.platform)
+            throw new Problem('ACCOUNT_PLATFORM_MISMATCH')
           else if (table === 'feeds') feeds.add(f)
           else if (table === 'application_goals') {
             if (profiles.get(p) !== row.account || row.target + row.extra > 2147483647 ||
@@ -175,7 +180,7 @@ export async function transfer(db: DB, action: string, p: Params) {
             goals.set(f + '/' + row.goal_id, { state: row.state, limit: row.target + row.extra, pending: new Set(), sent: 0 })
           } else {
             if (table === 'vacancies' && !feeds.has(f)) throw new Problem('INVALID_PARENT')
-            if (table !== 'application_attempts') checkLinks({ url: row.url, external_id: row.external_id })
+            if (table !== 'application_attempts') checkLinks({ url: row.url, external_id: row.external_id }, row.platform)
             if (row.goal_id) {
               const goal = goals.get(f + '/' + row.goal_id)
               if (!goal) throw new Problem('INVALID_PARENT')

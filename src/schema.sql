@@ -3,37 +3,39 @@ CREATE TABLE IF NOT EXISTS people (
   user_id text PRIMARY KEY,
   data jsonb NOT NULL
 );
--- HH is the only current platform. The browser hint belongs to this device.
+-- An account identifies its platform. Browser bindings stay on this device.
 CREATE TABLE IF NOT EXISTS accounts (
   user_id text NOT NULL REFERENCES people ON DELETE CASCADE,
   account_id text NOT NULL,
-  platform text NOT NULL CHECK (platform='hh'),
+  platform text NOT NULL,
   browser text CHECK (browser IN ('iab','chrome','edge')),
   browser_profile text,
   CHECK (browser_profile IS NULL OR (browser IS NOT NULL AND browser IN ('chrome','edge'))),
   PRIMARY KEY (user_id,account_id)
 );
+ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_platform_check;
 CREATE TABLE IF NOT EXISTS profiles (
   user_id text REFERENCES people NOT NULL,
   profile_id text NOT NULL,
   data jsonb NOT NULL,
   keywords jsonb NOT NULL DEFAULT '[]',
   rules jsonb NOT NULL DEFAULT '[]',
-  platforms jsonb NOT NULL DEFAULT '["hh"]',
+  platforms jsonb NOT NULL DEFAULT '[]',
   PRIMARY KEY (user_id,profile_id)
 );
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS account_id text;
+ALTER TABLE profiles ALTER COLUMN platforms SET DEFAULT '[]';
 DO $migration$
 BEGIN
   IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema=current_schema()
              AND table_name='people' AND column_name='accounts') THEN
-    IF EXISTS (SELECT FROM people WHERE accounts - 'hh' <> '{}'::jsonb) THEN
-      RAISE EXCEPTION 'Unexpected legacy platform';
+    IF EXISTS (SELECT FROM people u WHERE (SELECT count(*) FROM jsonb_each_text(u.accounts)) > 1) THEN
+      RAISE EXCEPTION 'Ambiguous legacy account';
     END IF;
     INSERT INTO accounts(user_id,account_id,platform)
-      SELECT user_id,accounts->>'hh','hh' FROM people WHERE accounts ? 'hh';
-    UPDATE profiles p SET account_id=u.accounts->>'hh'
-      FROM people u WHERE p.user_id=u.user_id;
+      SELECT user_id,a.value,a.key FROM people CROSS JOIN LATERAL jsonb_each_text(accounts) a;
+    UPDATE profiles p SET account_id=a.account_id
+      FROM accounts a WHERE p.user_id=a.user_id;
     ALTER TABLE people DROP COLUMN accounts;
   END IF;
   IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='profiles'::regclass
@@ -64,6 +66,8 @@ CREATE TABLE IF NOT EXISTS vacancies (
   PRIMARY KEY (user_id,profile_id,resume_id,platform,external_id),
   FOREIGN KEY (user_id,profile_id,resume_id,platform) REFERENCES feeds ON DELETE CASCADE
 );
+ALTER TABLE vacancies ADD COLUMN IF NOT EXISTS status text
+  CHECK (status IN ('open','applied','archived'));
 CREATE INDEX IF NOT EXISTS vacancy_order ON vacancies (user_id,profile_id,resume_id,platform,position,external_id);
 -- A letter survives replacement of its recommendation feed.
 CREATE TABLE IF NOT EXISTS applications (

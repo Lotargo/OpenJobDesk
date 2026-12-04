@@ -34,6 +34,23 @@ docker compose exec -T app jobs rules style_get --user u1
 
 Образцы и стиль принадлежат человеку. [Навык письма](../.agents/skills/write-like-me/SKILL.md) описывает, как собрать стиль из примеров. Агент сохраняет его через `rules style_update`, передавая краткое описание в `summary` и идентификаторы образцов в `sample_ids`. При запуске клиента загружаются выводы и активные правила. Оригиналы текстов доступны по запросу.
 
+## Площадки
+
+На одного пользователя можно завести несколько профилей. Один профиль связан с одним аккаунтом на одной площадке. Метка аккаунта уникальна в пределах пользователя. Для второго сайта используйте новую метку. В примере пользователь `u1` уже создан.
+
+```sh
+docker compose exec -T app jobs profile create --user u1 --profile p2 --data '{"name":"IT на Хабре"}'
+docker compose exec -T app jobs platforms update --user u1 --profile p2 --platform habr --account-id demo2 --enabled
+docker compose exec -T app jobs platforms list --user u1 --profile p2
+docker compose exec -T app jobs resume create --user u1 --profile p2 --resume r1 --data '{"name":"ML-инженер","site_id":"example-user"}'
+docker compose exec -T app jobs recommendations refresh --user u1 --profile p2 --resume r1 --platform habr
+docker compose exec -T app jobs recommendations list --user u1 --profile p2 --resume r1 --platform habr --status open --limit 10
+```
+
+В `platforms list` поле `browser_import` означает поддержку передачи через браузер. Поле `promotion` указывает на доступность таймера поднятия, сейчас он есть только для hh. Фильтр `--status` принимает `open`, `applied` или `archived`. Без фильтра в список попадут и карточки без статуса. Статус относится к моменту сбора. Отметки о прежних откликах не увеличивают счётчик.
+
+Для сайта без адаптера укажите в `--platform` его точный домен в нижнем регистре, например `jobs.example.uz`. Подключите его через `platforms update` в отдельном профиле тем же способом. Для `recommendations refresh` передайте `packet` через MCP или `--stdin`, либо используйте `--file feed.json` из папки обмена. Файл содержит [пакет выдачи](../BROWSER.md) без поля `page`, с `complete=true`. Прямые HTTPS-ссылки должны вести на этот домен, например `https://jobs.example.uz/post/101`. Для `resume refresh` используйте `packet`. Схему PostgreSQL менять не нужно.
+
 ## Резюме и рекомендации
 
 Для первых двух команд включите [локальную форму](guide.md#варианты-запуска) и привяжите реальное резюме. Ответ `awaiting_browser` означает, что форма ждёт данных от агента. Остальные команды читают уже сохранённые вакансии. Вместо `101` подставьте ID из полученного списка.
