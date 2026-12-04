@@ -3,6 +3,8 @@ import { dirname, join } from 'node:path'
 
 export const market = 'openjobdesk-local'
 export const plugin = 'openjobdesk'
+export const toolNames = ['user', 'profile', 'resume', 'rules', 'keywords', 'platforms', 'recommendations',
+  'applications', 'promotion', 'transfer']
 export const read = file => JSON.parse(readFileSync(file, 'utf8'))
 export function write(file, data) {
   mkdirSync(dirname(file), { recursive: true })

@@ -3,7 +3,8 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { clientState, find, register, remove, run } from './clients.mjs'
-import { pack, paths, read, write } from './package.mjs'
+import { pack, paths, read, toolNames, write } from './package.mjs'
+import { agyPermissions, codexPermissions } from './permissions.mjs'
 import { checkMcp, chooseProject, stack } from './stack.mjs'
 
 const source = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -52,6 +53,11 @@ function describe(state) {
   if (!state.installed) return 'плагин не установлен'
   return 'плагин ' + state.version + (state.enabled ? ' включён' : ' отключён')
 }
+async function permissions(name, state, mode) {
+  const count = name === 'codex' ? await codexPermissions(find(name), mode === 'install') : agyPermissions(mode, state)
+  console.log(clients[name] + ', разрешения OpenJobDesk без подтверждения ' + count + '/' + toolNames.length)
+  if (count < toolNames.length) console.warn('Проверьте индивидуальные настройки инструментов OpenJobDesk.')
+}
 function report(status) {
   console.log('Docker Compose ' + (status.healthy ? 'готов' : 'не готов'))
   if (status.web) console.log('Кабинет http://127.0.0.1:' + status.web)
@@ -95,6 +101,7 @@ async function main() {
   }
   if (mode === 'status') {
     if (state.removed || !existsSync(app)) return console.log('OpenJobDesk удалён. База и файлы обмена сохранены.')
+    for (const name of found) if (states[name].installed) await permissions(name, state, 'status')
     const status = runtime.inspect()
     report(status)
     if (!status.healthy) process.exitCode = 1
@@ -107,6 +114,11 @@ async function main() {
   if (mode === 'uninstall') {
     const missing = state.clients.filter(name => !found.includes(name))
     if (missing.length) throw Error('Для удаления плагина верните в PATH ' + missing.join(', '))
+    // Codex removes its scoped settings with the plugin. agy keeps its global allow list.
+    if (state.agyAdded?.length) {
+      agyPermissions('uninstall', state)
+      save()
+    }
     for (const name of found) remove(name, find(name), states[name])
     if (!state.removed && existsSync(app)) runtime.down()
     state.clients = []
@@ -117,6 +129,7 @@ async function main() {
     return console.log('OpenJobDesk удалён. База ' + project + '_data и файлы обмена сохранены.')
   }
 
+  if (found.includes('agy')) agyPermissions('status', state)
   mkdirSync(home, { recursive: true, mode: 0o700 })
   mkdirSync(exchange, { recursive: true })
   save()
@@ -136,6 +149,8 @@ async function main() {
     if (!state.clients.includes(name)) state.clients.push(name)
     save()
     console.log(clients[name] + ', ' + describe(result))
+    await permissions(name, state, 'install')
+    save()
   }
   rmSync(managed('previous'), { recursive: true, force: true })
   console.log('Откройте новый чат. Если клиент запрашивает доверие к хуку, проверьте его команду.')

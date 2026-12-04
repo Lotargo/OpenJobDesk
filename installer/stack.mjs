@@ -1,7 +1,7 @@
 import { createServer } from 'node:net'
 import { basename, resolve } from 'node:path'
 import { run } from './clients.mjs'
-import { compose } from './package.mjs'
+import { compose, toolNames } from './package.mjs'
 
 export function chooseProject(docker, source) {
   const entries = JSON.parse(run(docker, ['compose', 'ls', '--all', '--format', 'json']))
@@ -78,7 +78,8 @@ export function checkMcp(config) {
   const input = messages.map(msg => JSON.stringify({ jsonrpc: '2.0', ...msg })).join('\n') + '\n'
   const output = run(command, args, { input, timeout: 20000 })
   const tools = output.split(/\r?\n/).map(s => JSON.parse(s)).find(m => m.id === 2)?.result?.tools
-  if (tools?.length !== 10 || !tools.find(t => t.name === 'profile')?.inputSchema.properties.action.enum.includes('current'))
+  if (tools?.length !== toolNames.length || !toolNames.every(name => tools.some(t => t.name === name)) ||
+      !tools.find(t => t.name === 'profile')?.inputSchema.properties.action.enum.includes('current'))
     throw Error('Проверка MCP не пройдена. Проверьте версию сервиса.')
   return tools.length
 }

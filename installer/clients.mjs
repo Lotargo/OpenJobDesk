@@ -20,7 +20,7 @@ export function find(name) {
   }
 }
 
-export function run(file, args, { env = {}, input, timeout = 45000, quiet = false, cwd = homedir() } = {}) {
+export function invocation(file, args, env = {}) {
   // npm shims on Windows need a shell. Keep paths and arguments out of the script text.
   if (process.platform === 'win32' && /\.(cmd|ps1)$/i.test(file)) {
     env = { ...env, OJD_PROGRAM: file, OJD_ARGS: JSON.stringify(args) }
@@ -28,8 +28,13 @@ export function run(file, args, { env = {}, input, timeout = 45000, quiet = fals
     args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
       '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $a = @(ConvertFrom-Json $env:OJD_ARGS); & $env:OJD_PROGRAM @a; exit $LASTEXITCODE']
   }
-  const r = spawnSync(file, args, { cwd, env: { ...process.env, ...env }, input, timeout, encoding: 'utf8',
-    windowsHide: true, maxBuffer: 8 * 1024 * 1024 })
+  return { file, args, options: { cwd: homedir(), env: { ...process.env, ...env }, windowsHide: true } }
+}
+
+export function run(file, args, { env = {}, input, timeout = 45000, quiet = false, cwd = homedir() } = {}) {
+  const cmd = invocation(file, args, env)
+  const r = spawnSync(cmd.file, cmd.args, { ...cmd.options, cwd, input, timeout, encoding: 'utf8',
+    maxBuffer: 8 * 1024 * 1024 })
   if (r.error || r.status !== 0) {
     if (quiet) return ''
     throw Error(r.error?.message ?? (r.stderr || r.stdout || file + ' exit ' + r.status).trim().slice(-1400))
