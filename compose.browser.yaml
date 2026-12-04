@@ -1,0 +1,7 @@
+services:
+  app:
+    network_mode: bridge
+    ports:
+      - "127.0.0.1:${JOBS_PORT:-17842}:8787"
+    environment:
+      JOBS_PORT: ${JOBS_PORT:-17842}

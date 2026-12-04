@@ -1,0 +1,3 @@
+[mcp_servers.job_search_local]
+command = "docker"
+args = ["compose","exec","-T","app","jobs","mcp"]

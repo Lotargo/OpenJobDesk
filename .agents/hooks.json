@@ -1,0 +1,11 @@
+{
+  "job-search-local": {
+    "SessionStart": [
+      {
+        "type": "command",
+          "command": "docker compose exec -T -e JOBS_USER -e JOBS_PROFILE -e JOBS_ACCOUNT -e JOBS_RESUME app jobs hook agy",
+        "timeout": 8
+      }
+    ]
+  }
+}
