@@ -6,6 +6,8 @@ const adapters = [
     path: /^\/vacancy\/([a-zA-Z0-9_-]+)\/?$/, promotion: true },
   { platform: 'habr', name: 'Хабр Карьера', host: 'career.habr.com', subdomains: false,
     path: /^\/vacancies\/([0-9]+)\/?$/, promotion: false },
+  { platform: 'trudvsem.ru', name: 'Работа России', host: 'trudvsem.ru', subdomains: false,
+    path: /^\/vacancy\/card\/[a-zA-Z0-9_-]+\/([a-zA-Z0-9_-]+)\/?$/, promotion: false },
 ]
 const forHost = (host: string) => adapters.find((a) =>
   host === a.host || (a.subdomains && host.endsWith('.' + a.host)))

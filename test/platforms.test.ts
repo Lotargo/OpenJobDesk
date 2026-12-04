@@ -28,6 +28,7 @@ test('platform scopes share a person, never a feed, account, application or resu
   const hh = 'https://moscow.hh.ru/vacancy/123', habr = 'https://career.habr.com/vacancies/123'
   await run('user', 'create', { ...user, data: { name: 'Демо' } })
   for (const [key, platform, url] of [['hh', 'hh', hh], ['habr', 'habr', habr],
+    ['trud', 'trudvsem.ru', 'https://trudvsem.ru/vacancy/card/company/123'],
     ['manual', 'jobs.example.uz', 'https://jobs.example.uz/post/123']]) {
     const p = profile(key), s = scope(key, platform), who = observed(key)
     await run('profile', 'create', { ...p, data: { name: 'IT' } })
@@ -57,6 +58,13 @@ test('platform scopes share a person, never a feed, account, application or resu
   }
   assert.throws(() => collect('x', packet('habr', hh), Infinity, 'habr'), /VACANCY_URL_MISMATCH/)
   assert.equal(collect('y', packet('habr', habr), Infinity, 'habr').packet?.items.length, 1)
+  const ru = scope('trud', 'trudvsem.ru')
+  for (const url of ['https://trudvsem.ru/vacancy/card/company/456', 'https://trudvsem.ru/vacancy/search',
+    'https://trudvsem.ru/auth/candidate/cvs', 'https://other.ru/vacancy/card/company/123']) {
+    await assert.rejects(run('recommendations', 'refresh', { ...ru, packet: packet('trud', url) }),
+      /VACANCY_URL_MISMATCH/)
+  }
+  assert.equal((await run('recommendations', 'list', ru)).feed_count, 1)
   const [{ goal_id }] = await run('applications', 'goal_list', scope('habr'))
   const target = { ...scope('habr'), goal_id, observed: observed('habr') }
   const { attempt_id } = await run('applications', 'prepare', { ...target, external_id: '456' })
@@ -77,6 +85,8 @@ test('platform scopes share a person, never a feed, account, application or resu
   await assert.rejects(run('transfer', 'import', { file }), /VACANCY_URL_MISMATCH/)
   await writeFile(path, raw)
   await run('transfer', 'import', { file })
+  assert.equal((await run('recommendations', 'get', { ...ru, id: '123' })).url,
+    'https://trudvsem.ru/vacancy/card/company/123')
   for (const key of ['hh', 'habr']) {
     const s = scope(key)
     assert.equal((await run('applications', 'list', s)).length, 1)

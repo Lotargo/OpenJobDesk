@@ -225,7 +225,7 @@ export const labels: Record<Group, string> = {
   resume: 'Резюме профиля. refresh без packet открывает приём данных из браузера по BROWSER.md',
   rules: 'Правила профиля и стиль автора. Для sample_add передай body из чата или filename из exchange. См. .agents/skills/write-like-me/SKILL.md',
   keywords: 'Фразы и веса. update заменяет список',
-  platforms: 'Один аккаунт на профиль. Площадки hh и habr поддерживают сбор через браузер. Для ручного импорта укажи точный домен сайта как platform.',
+  platforms: 'Один аккаунт на профиль. Сбор через браузер для hh, habr и trudvsem.ru. При недоступности подбора не заменяй рекомендации поиском. Для ручного импорта укажи точный домен сайта как platform.',
   applications: 'Цели и журнал. Перед кликом по цели обязателен prepare с allowed=true. После подтверждения передай goal_id и attempt_id в record. goal_extend только с явного согласия на один отклик',
   recommendations:
     'Обновить выдачу или выбрать порцию SQL. Без packet/file refresh возвращает одноразовый URL. Передай страницы по инструкции BROWSER.md и проверь итог в браузере. Не выводи карточки в чат при сборе.',

@@ -1,7 +1,11 @@
+import { readTrudvsemCards } from './trudvsem.mjs'
+
 // Browser client only. Use the signed-in tab chosen by the owner. No site API or login data.
 function vacancy(url, platform) {
   const u = new URL(url)
-  const match = platform === 'habr' && u.hostname === 'career.habr.com'
+  const match = platform === 'trudvsem.ru' && u.hostname === 'trudvsem.ru'
+    ? /^\/vacancy\/card\/[a-zA-Z0-9_-]+\/([a-zA-Z0-9_-]+)\/?$/.exec(u.pathname)
+    : platform === 'habr' && u.hostname === 'career.habr.com'
     ? /^\/vacancies\/(\d+)\/?$/.exec(u.pathname)
     : platform === 'hh' && /(^|\.)hh\.ru$/.test(u.hostname)
       ? /^\/vacancy\/([a-zA-Z0-9_-]+)\/?$/.exec(u.pathname) : null
@@ -12,6 +16,7 @@ function vacancy(url, platform) {
 
 // Read the currently visible results. Follow only pagination links from this search.
 export async function readPage(tab, platform) {
+  if (platform === 'trudvsem.ru') return readTrudvsemCards(tab)
   const page = await tab.playwright.evaluate((site) => {
     const habr = site === 'habr'
     if (location.protocol !== 'https:' || location.port ||
@@ -61,12 +66,20 @@ export async function readDetail(tab, platform, item) {
   if (target.external_id !== item.external_id) throw Error('VACANCY_URL_MISMATCH')
   if (await tab.url() !== target.url) await tab.goto(target.url)
   const result = await tab.playwright.evaluate((site) => {
+    if (site === 'trudvsem.ru') {
+      const content = document.querySelector('.tabs__content.tabs_active')?.innerText || ''
+      const description = content.split('Контактная информация')[0].trim()
+      const found = /(?:^|\n)(?:Должностные обязанности|Требования к кандидату)(?:\n|$)/.test(description)
+      return { url: location.href, found, archived: false, description: found ? description : null }
+    }
     const field = document.querySelector(site === 'habr' ? '.vacancy-description__text .style-ugc' :
       '[data-qa="vacancy-description"]')
     const archived = /(?:^|\n)Вакансия в архиве(?:\n|$)/i.test(document.body.innerText)
     return { url: location.href, archived, found: !!field, description: field?.innerText.trim() || null }
   }, platform)
-  if (vacancy(result.url, platform).external_id !== target.external_id) throw Error('VACANCY_URL_MISMATCH')
+  const opened = vacancy(result.url, platform)
+  if (opened.external_id !== target.external_id || (platform === 'trudvsem.ru' && opened.url !== target.url))
+    throw Error('VACANCY_URL_MISMATCH')
   if (!result.archived && !result.found) throw Error('CHECK_VACANCY_PAGE')
   return { ...item, ...target, description: result.description, status: result.archived ? 'archived' : item.status }
 }
