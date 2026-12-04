@@ -1,0 +1,7 @@
+services:
+  db:
+    restart: unless-stopped
+  app:
+    restart: unless-stopped
+  web:
+    restart: unless-stopped
