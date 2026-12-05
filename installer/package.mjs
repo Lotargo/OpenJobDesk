@@ -59,12 +59,15 @@ export function pack(home, client, docker, project) {
   mkdirSync(skill, { recursive: true })
   copyFileSync(join(app, 'installer/skills/openjobdesk/SKILL.md'), join(skill, 'SKILL.md'))
   const writing = '.agents/skills/write-like-me/SKILL.md'
-  for (const file of ['AGENTS.md', 'BROWSER.md', 'PROMOTION.md', 'docs/cli.md', 'docs/guide.md', 'src/input.ts', writing,
+  const resumeAudit = '.agents/skills/resume-audit/SKILL.md'
+  for (const file of ['AGENTS.md', 'BROWSER.md', 'PROMOTION.md', 'docs/cli.md', 'docs/guide.md', 'src/input.ts', writing, resumeAudit,
     'browser/recommendations.mjs', 'browser/trudvsem.mjs', 'browser/promote.mjs']) {
     const contents = readFileSync(join(app, file), 'utf8').replaceAll(writing, 'writing.md')
+      .replaceAll(resumeAudit, 'resume-audit.md')
       .replaceAll('../../../BROWSER.md', 'BROWSER.md')
       .replace(/\[([^\]]+)\]\(\.\.\/README\.md[^)]*\)/g, '$1 (README.md в папке установки)')
-    write(join(skill, 'references', file === writing ? 'writing.md' : file), contents)
+    const target = file === writing ? 'writing.md' : file === resumeAudit ? 'resume-audit.md' : file
+    write(join(skill, 'references', target), contents)
   }
   return root
 }

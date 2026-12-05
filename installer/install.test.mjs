@@ -42,7 +42,7 @@ test('both clients share an absolute Compose invocation and a self-contained ski
   for (const client of [codex, agy]) {
     const skill = join(client, 'skills/openjobdesk')
     for (const item of ['SKILL.md', 'references/AGENTS.md', 'references/BROWSER.md', 'references/PROMOTION.md',
-      'references/docs/guide.md', 'references/docs/cli.md', 'references/writing.md']) {
+      'references/docs/guide.md', 'references/docs/cli.md', 'references/writing.md', 'references/resume-audit.md']) {
       const file = join(skill, item)
       for (const [, link] of readFileSync(file, 'utf8').matchAll(/\]\(([^)]+)\)/g)) {
         if (link.startsWith('#') || link.startsWith('https:')) continue
