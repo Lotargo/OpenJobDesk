@@ -44,6 +44,14 @@ BEGIN
       FOREIGN KEY (user_id,account_id) REFERENCES accounts(user_id,account_id);
   END IF;
 END $migration$;
+-- Open searches retain a snapshot independently of a platform's current feed.
+CREATE TABLE IF NOT EXISTS discovery_searches (
+  user_id text NOT NULL, profile_id text NOT NULL, search_id uuid NOT NULL,
+  checked_at timestamptz NOT NULL, data jsonb NOT NULL,
+  PRIMARY KEY (user_id,profile_id,search_id),
+  FOREIGN KEY (user_id,profile_id) REFERENCES profiles ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS discovery_search_order ON discovery_searches (user_id,profile_id,checked_at DESC,search_id DESC);
 CREATE TABLE IF NOT EXISTS resumes (
   user_id text NOT NULL,
   profile_id text NOT NULL,

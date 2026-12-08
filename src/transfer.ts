@@ -7,6 +7,7 @@ import {
   storedPersonData,
   profileData,
   resumeData,
+  discoveryData,
   keywordList,
   ruleList,
   platform,
@@ -36,6 +37,7 @@ const tables = {
     rules: ruleList,
     platforms: z.array(platform),
   }),
+  discovery_searches: z.strictObject({ ...profile, search_id: z.uuid(), checked_at: date, data: discoveryData }),
   resumes: z.strictObject({ ...resume, data: resumeData }),
   feeds: z.strictObject({ ...scope, updated_at: date, mode: z.enum(['account', 'resume']) }),
   vacancies: card.extend({ ...scope, position: z.number().int().positive() }),
@@ -92,13 +94,17 @@ function upgradeAccounts(data: Params) {
 }
 
 function upgrade(raw: Params) {
-  const data = upgradeAccounts(raw)
-  if (data?.format !== 'job-search-local/2') return data
-  if (!Array.isArray(data.applications) || Object.keys(data).length !== 8) throw new Problem('INVALID_FORMAT')
-  const legacy = tables.applications.omit({ goal_id: true })
-  return { ...data, format: 'job-search-local/3',
-    writing_samples: [], writing_styles: [], application_goals: [], application_attempts: [],
-    applications: data.applications.map((row: unknown) => ({ ...legacy.parse(row), goal_id: null })) }
+  let data = upgradeAccounts(raw)
+  if (data?.format === 'job-search-local/2') {
+    if (!Array.isArray(data.applications) || Object.keys(data).length !== 8) throw new Problem('INVALID_FORMAT')
+    const legacy = tables.applications.omit({ goal_id: true })
+    data = { ...data, format: 'job-search-local/3',
+      writing_samples: [], writing_styles: [], application_goals: [], application_attempts: [],
+      applications: data.applications.map((row: unknown) => ({ ...legacy.parse(row), goal_id: null })) }
+  }
+  if (data?.format !== 'job-search-local/3') return data
+  if (Object.hasOwn(data, 'discovery_searches')) throw new Problem('INVALID_FORMAT')
+  return { ...data, format: 'job-search-local/4', discovery_searches: [] }
 }
 
 function checkSample(row: Params) {
@@ -116,7 +122,7 @@ export async function transfer(db: DB, action: string, p: Params) {
   const counts: Record<string, number> = {}
   if (action === 'export') {
     if (Boolean(p.all) === Boolean(p.user_id)) throw new Problem('CHOOSE_USER_OR_ALL')
-    const out: Params = { format: 'job-search-local/3' }
+    const out: Params = { format: 'job-search-local/4' }
     for (const table of names) {
       // Let PostgreSQL serialize timestamps. A JS Date would discard microseconds.
       const fields = table === 'accounts' ? 'user_id,account_id,platform' : '*'
@@ -135,7 +141,7 @@ export async function transfer(db: DB, action: string, p: Params) {
     await writeFile(path(p.file), json, { flag: 'wx', mode: 0o600 })
   } else {
     const data = upgrade(await readJson(p.file))
-    if (data?.format !== 'job-search-local/3' || Object.keys(data).length !== names.length + 1)
+    if (data?.format !== 'job-search-local/4' || Object.keys(data).length !== names.length + 1)
       throw new Problem('INVALID_FORMAT')
     const users = new Set<string>(),
       accounts = new Map<string, string>(),
@@ -169,6 +175,7 @@ export async function transfer(db: DB, action: string, p: Params) {
               throw new Problem('ACCOUNT_PLATFORM_MISMATCH')
             profiles.set(p, row.account_id)
           } else if (!profiles.has(p)) throw new Problem('INVALID_PARENT')
+          else if (table === 'discovery_searches') return row
           else if (table === 'resumes') resumes.add(r)
           else if (!resumes.has(r)) throw new Problem('INVALID_PARENT')
           else if (!profiles.get(p) || accounts.get(u + '/' + profiles.get(p)) !== row.platform)

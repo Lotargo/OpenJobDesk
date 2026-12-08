@@ -91,6 +91,33 @@ export const packet = obj({
   empty_confirmed: z.literal(true).optional(),
   items: z.array(card),
 })
+const discoveryItem = obj({
+  title: card.shape.title,
+  url: address,
+  employer: card.shape.employer,
+  location: label.nullish(),
+  work_format: z.enum(['onsite', 'remote', 'hybrid', 'rotation']).nullish(),
+  status: z.enum(['open', 'unconfirmed', 'archived', 'contact']),
+  published_on: z.iso.date().nullish(),
+  updated_on: z.iso.date().nullish(),
+  pay: text.max(300).nullish(),
+  schedule: text.max(300).nullish(),
+  training: text.max(300).nullish(),
+  notes: text.max(1000).nullish(),
+  evidence_urls: z.array(address).max(8).optional(),
+})
+export const discoveryData = obj({
+  query: text.max(500),
+  location: label.nullish(),
+  from_date: z.iso.date().nullish(),
+  to_date: z.iso.date().nullish(),
+  sources: z.array(obj({
+    name: label,
+    status: z.enum(['checked', 'partial', 'blocked', 'unavailable']),
+    note: text.max(500).optional(),
+  })).min(1).max(40),
+  items: z.array(discoveryItem).max(250),
+}).refine(({ from_date, to_date }) => !from_date || !to_date || from_date <= to_date)
 const file = text.regex(/^[A-Za-z0-9_-]{1,100}\.json$/)
 const page = {
   limit: z.number().int().positive().optional(),
@@ -174,6 +201,9 @@ export const actions = {
       include_description: z.boolean().optional(),
     }),
     get: obj({ ...scope, id }),
+    discovery_save: obj({ ...selected, search_id: z.uuid(), checked_at: z.iso.datetime({ offset: true }), data: discoveryData }),
+    discovery_list: obj({ ...selected, ...page, location: label.optional() }),
+    discovery_get: obj({ ...selected, search_id: z.uuid() }),
   },
   applications: {
     goal_create: obj({ ...scope, target }),
@@ -231,7 +261,7 @@ export const labels: Record<Group, string> = {
   platforms: 'Один аккаунт на профиль. Сбор через браузер для hh, habr и trudvsem.ru. При недоступности подбора не заменяй рекомендации поиском. Для ручного импорта укажи точный домен сайта как platform.',
   applications: 'Цели и журнал. Перед кликом по цели обязателен prepare с allowed=true. После подтверждения передай goal_id и attempt_id в record. goal_extend только с явного согласия на один отклик',
   recommendations:
-    'Обновить выдачу или выбрать порцию SQL. Без packet/file refresh возвращает одноразовый URL. Передай страницы по инструкции BROWSER.md и проверь итог в браузере. Не выводи карточки в чат при сборе.',
+    'Обновить выдачу или выбрать порцию SQL. Без packet/file refresh возвращает одноразовый URL. Передай страницы по инструкции BROWSER.md и проверь итог в браузере. При сборе рекомендаций не выводи карточки в чат. Для истории открытого поиска используй discovery_list, discovery_get и discovery_save по профилю. Перед повтором discovery_save сохраняй тот же search_id и данные.',
   promotion:
     'Таймер поднятия одного резюме hh. Проверяй status, затем start с видимыми данными. Только разрешённое действие выполняй в браузере по PROMOTION.md. Запиши результат через finish.',
   transfer: 'Экспорт одного человека или всех, импорт JSON из папки обмена',

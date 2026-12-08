@@ -102,6 +102,12 @@ test('one owner, two HH accounts, local browser routes and portable profile bind
   assert.equal((await run('platforms', 'accounts', user)).length, 2)
   await clear()
   const legacy = JSON.parse(raw)
+  legacy.format = 'job-search-local/3'
+  delete legacy.discovery_searches
+  await writeFile(path, JSON.stringify(legacy))
+  await run('transfer', 'import', { file })
+  assert.deepEqual(await run('recommendations', 'discovery_list', a), [])
+  await clear()
   legacy.format = 'job-search-local/2'
   for (const name of ['writing_samples', 'writing_styles', 'application_goals', 'application_attempts'])
     delete legacy[name]

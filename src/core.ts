@@ -8,10 +8,12 @@ import { history } from './applications.ts'
 import { writing } from './writing.ts'
 import { promotion } from './promotion.ts'
 import { site } from './platforms.ts'
+import { discovery } from './discovery.ts'
 
 export async function run(group: Group, action: string, raw: unknown, before?: (db: DB) => Promise<void>): Promise<any> {
   const p: Params = schema(group, action).parse(raw)
   checkContent(p)
+  const isDiscovery = group === 'recommendations' && action.startsWith('discovery_')
   return transaction(async (db) => {
     if (before) await before(db)
     if (group === 'transfer') return transfer(db, action, p)
@@ -70,6 +72,7 @@ export async function run(group: Group, action: string, raw: unknown, before?: (
     if (group === 'rules' && action !== 'list' && action !== 'update') return writing(db, action, p)
     if (group === 'rules' || group === 'keywords' || group === 'platforms')
       return settings(db, group, action, p)
+    if (isDiscovery) return discovery(db, action, p)
     const writingApplication = group === 'applications' && ['prepare', 'record', 'goal_create'].includes(action)
     const binding = await lookup(db, p, writingApplication)
     if (group === 'promotion') {
@@ -94,5 +97,5 @@ export async function run(group: Group, action: string, raw: unknown, before?: (
       return rows[0]
     }
     return search(db, p, binding)
-  }, !before && (group === 'applications' || (group === 'profile' && action.startsWith('skill_'))))
+  }, !before && (group === 'applications' || action === 'discovery_save' || (group === 'profile' && action.startsWith('skill_'))))
 }

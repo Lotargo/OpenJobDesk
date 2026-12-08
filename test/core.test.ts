@@ -212,6 +212,53 @@ test('Compose integration', async (t) => {
     assert.ok(result.items[0].description.includes('Рейтинг'))
     assert.deepEqual(await projectContext(), initial)
   })
+  const discoveryId = randomUUID()
+  const discoveryScope = { ...p, search_id: discoveryId, checked_at: '2026-12-07T07:00:00.001Z' }
+  const discoveryBody = {
+    query: 'Поддержка и услуги',
+    location: 'Город',
+    from_date: '2026-12-01',
+    to_date: '2026-12-07',
+    sources: [{ name: 'Публичный канал', status: 'partial' }],
+    items: [{
+      title: 'Открытый поиск',
+      url: 'https://t.me/example/5',
+      status: 'unconfirmed',
+      published_on: '2026-12-05',
+      pay: 'от 4000 руб. за смену',
+      training: 'Стажировка',
+      evidence_urls: ['https://t.me/example/4'],
+    }],
+  }
+  await t.test('open searches are scoped, ordered, append-only and idempotent', async () => {
+    const before = (await list()).total
+    const saved = await Promise.all([
+      run('recommendations', 'discovery_save', { ...discoveryScope, data: discoveryBody }),
+      run('recommendations', 'discovery_save', { ...discoveryScope, data: discoveryBody }),
+    ])
+    assert.deepEqual(saved.map((row) => row.reused).sort(), [false, true])
+    assert.equal(saved[0].items_count, 1)
+    await assert.rejects(run('recommendations', 'discovery_save', {
+      ...discoveryScope, data: { ...discoveryBody, query: 'Другая подборка' },
+    }), /DISCOVERY_SEARCH_CONFLICT/)
+
+    const later = { ...discoveryScope, search_id: randomUUID(), checked_at: '2026-12-08T08:00:00Z' }
+    await run('recommendations', 'discovery_save', {
+      ...later, data: { ...discoveryBody, sources: [{ name: 'Доска объявлений', status: 'blocked' }], items: [] },
+    })
+    await run('recommendations', 'discovery_save', {
+      ...later, search_id: randomUUID(), data: { ...discoveryBody, location: 'Другой город' },
+    })
+    const found = await run('recommendations', 'discovery_list', { ...p, location: 'город' })
+    assert.deepEqual(found.map((row: { search_id: string; items_count: number }) =>
+      [row.search_id, row.items_count]), [[later.search_id, 0], [discoveryId, 1]])
+    assert.deepEqual((await run('recommendations', 'discovery_get', { ...p, search_id: discoveryId })).data, discoveryBody)
+    assert.deepEqual(await run('recommendations', 'discovery_list', { user_id: other, profile_id: 'p3' }), [])
+    await assert.rejects(run('recommendations', 'discovery_get', {
+      ...p, profile_id: 'p2', search_id: discoveryId,
+    }), /NOT_FOUND_IN_SCOPE/)
+    assert.equal((await list()).total, before)
+  })
   await t.test('MCP stdio and CLI share all ten groups', async () => {
     const client = new Client({ name: 'test', version: '1' })
     await client.connect(
@@ -241,6 +288,10 @@ test('Compose integration', async (t) => {
         assert.ok(await call(name, { ...p, action: 'list' }))
       assert.equal((await call('applications', { ...base, action: 'list' })).length, 1)
       assert.equal((await call('promotion', { ...base, action: 'status' })).enabled, false)
+      assert.equal((await call('recommendations', {
+        ...discoveryScope, action: 'discovery_save', data: discoveryBody,
+      })).reused, true)
+      assert.equal(cli('recommendations', 'discovery_list', '--user', u, '--profile', 'p1', '--location', 'Город').length, 2)
       await call('transfer', { action: 'export', user_id: u, file })
     } finally {
       await client.close()
@@ -280,6 +331,7 @@ test('Compose integration', async (t) => {
     const backup = JSON.parse(await readFile(path, 'utf8'))
     assert.equal(backup.people.length, 1)
     assert.equal(backup.vacancies.length, 10002)
+    assert.equal(backup.discovery_searches.length, 3)
     assert.equal(JSON.stringify(backup).includes(other), false)
     await assert.rejects(run('transfer', 'import', { file }))
     assert.equal((await list()).total, 9999)
@@ -287,6 +339,8 @@ test('Compose integration', async (t) => {
     await run('transfer', 'import', { file })
     assert.equal((await list()).total, 9999)
     assert.equal((await run('applications', 'list', base)).length, 1)
+    const snapshot = await run('recommendations', 'discovery_get', { ...p, search_id: discoveryId })
+    assert.deepEqual(snapshot.data, discoveryBody)
     await assert.rejects(run('transfer', 'export', { file: '../hidden.json', all: true }))
   })
 })
