@@ -32,7 +32,7 @@ function copyApp() {
     'package-lock.json', 'tsconfig.json', 'compose.yaml', 'compose.browser.yaml', 'src', 'test',
     'web.mjs', 'AGENTS.md', 'BROWSER.md', 'PROMOTION.md', 'README.md', 'LICENSE', 'docs/cli.md', 'docs/guide.md',
     'docs/assets', '.agents/skills/write-like-me/SKILL.md', '.agents/skills/resume-audit/SKILL.md', 'browser/recommendations.mjs',
-    'browser/promote.mjs', 'browser/trudvsem.mjs']
+    '.agents/skills/openjobdesk-discovery', 'browser/promote.mjs', 'browser/trudvsem.mjs']
   for (const item of files) {
     cpSync(join(source, item), join(staging, item), { recursive: true, filter(file) {
       const stat = lstatSync(file)

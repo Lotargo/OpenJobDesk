@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync, cpSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 export const market = 'openjobdesk-local'
@@ -58,6 +58,7 @@ export function pack(home, client, docker, project) {
   }
   mkdirSync(skill, { recursive: true })
   copyFileSync(join(app, 'installer/skills/openjobdesk/SKILL.md'), join(skill, 'SKILL.md'))
+  cpSync(join(app, '.agents/skills/openjobdesk-discovery'), join(root, 'skills/openjobdesk-discovery'), { recursive: true })
   const writing = '.agents/skills/write-like-me/SKILL.md'
   const resumeAudit = '.agents/skills/resume-audit/SKILL.md'
   for (const file of ['AGENTS.md', 'BROWSER.md', 'PROMOTION.md', 'docs/cli.md', 'docs/guide.md', 'src/input.ts', writing, resumeAudit,

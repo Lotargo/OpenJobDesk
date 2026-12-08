@@ -25,7 +25,7 @@ test('no clients stops before Docker or an install directory', t => {
   assert.equal(existsSync(join(dir, '.openjobdesk')), false)
 })
 
-test('both clients share an absolute Compose invocation and a self-contained skill', t => {
+test('both clients share an absolute Compose invocation and include both self-contained skills', t => {
   const dir = temp(t)
   const { app } = paths(dir)
   for (const item of ['AGENTS.md', 'BROWSER.md', 'PROMOTION.md', 'package.json', 'src/web/icon.svg',
@@ -40,6 +40,11 @@ test('both clients share an absolute Compose invocation and a self-contained ski
   assert.ok(args.includes('example'))
   assert.deepEqual(args.slice(-5), ['exec', '-T', 'app', 'jobs', 'mcp'])
   for (const client of [codex, agy]) {
+    const discovery = 'openjobdesk-discovery'
+    for (const item of ['SKILL.md', 'references/sources.md']) {
+      assert.equal(readFileSync(join(client, 'skills', discovery, item), 'utf8'),
+        readFileSync(join(app, '.agents/skills', discovery, item), 'utf8'))
+    }
     const skill = join(client, 'skills/openjobdesk')
     for (const item of ['SKILL.md', 'references/AGENTS.md', 'references/BROWSER.md', 'references/PROMOTION.md',
       'references/docs/guide.md', 'references/docs/cli.md', 'references/writing.md', 'references/resume-audit.md']) {
